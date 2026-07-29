@@ -1172,7 +1172,7 @@ Principais Benefícios:
 - ✅ Desenvolvimento Colaborativo: O editor de composição visual facilita a colaboração entre desenvolvedores e designers, promovendo uma interface de usuário unificada e visualmente atraente.
 - ✅ Arquitetura Escalável: O gerenciamento integrado de estados e o carregamento dinâmico do FusionFront lançam as bases para aplicações escaláveis e preparadas para o futuro.
 
-# [MFE] Deploy
+## [MFE] Deploy
 O deploy de **Microfrontends (MFE)** com GitHub Actions é um pouco diferente do deploy de uma aplicação Front-end tradicional. A principal diferença é que **cada Microfrontend possui seu próprio ciclo de vida**, ou seja, seu próprio repositório, pipeline, versão e deploy. Você não faz deploy da aplicação inteira toda vez que altera um módulo. Apenas o Microfrontend que sofreu alteração é reconstruído e publicado, enquanto o Shell (Host) continua praticamente inalterado.
 
 Imagine uma arquitetura assim:
