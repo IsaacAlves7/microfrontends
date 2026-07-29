@@ -1171,3 +1171,471 @@ Principais Benefícios:
 - ✅ Utilização Otimizada de Recursos: O carregamento dinâmico do FusionFront garante a utilização ótima dos recursos, contribuindo para uma aplicação mais eficiente.
 - ✅ Desenvolvimento Colaborativo: O editor de composição visual facilita a colaboração entre desenvolvedores e designers, promovendo uma interface de usuário unificada e visualmente atraente.
 - ✅ Arquitetura Escalável: O gerenciamento integrado de estados e o carregamento dinâmico do FusionFront lançam as bases para aplicações escaláveis e preparadas para o futuro.
+
+# [MFE] Deploy
+O deploy de **Microfrontends (MFE)** com GitHub Actions é um pouco diferente do deploy de uma aplicação Front-end tradicional. A principal diferença é que **cada Microfrontend possui seu próprio ciclo de vida**, ou seja, seu próprio repositório, pipeline, versão e deploy. Você não faz deploy da aplicação inteira toda vez que altera um módulo. Apenas o Microfrontend que sofreu alteração é reconstruído e publicado, enquanto o Shell (Host) continua praticamente inalterado.
+
+Imagine uma arquitetura assim:
+
+```text
+                 Browser
+                    │
+          https://app.empresa.com
+                    │
+            Shell (Host App)
+                    │
+     ┌──────────────┼──────────────┐
+     │              │              │
+ Login MFE      Finance MFE    Estoque MFE
+     │              │              │
+ login.js      finance.js      estoque.js
+```
+
+O Shell é responsável apenas por montar a aplicação. Ele sabe onde estão os Microfrontends e os carrega dinamicamente usando Module Federation, Native Federation ou Single-SPA.
+
+Cada Microfrontend possui seu próprio repositório:
+
+```text
+github.com/company
+
+shell-app
+
+login-mfe
+
+finance-mfe
+
+estoque-mfe
+
+produto-mfe
+
+cliente-mfe
+```
+
+Cada um desses repositórios possui um GitHub Actions independente.
+
+Por exemplo, o pipeline do Login MFE seria algo parecido com:
+
+```text
+Developer
+
+↓
+
+Pull Request
+
+↓
+
+GitHub Actions
+
+↓
+
+npm install
+
+↓
+
+Lint
+
+↓
+
+Unit Tests
+
+↓
+
+Integration Tests
+
+↓
+
+Build
+
+↓
+
+Docker Build (opcional)
+
+↓
+
+Deploy
+
+↓
+
+CDN/S3/Nginx
+```
+
+A etapa de Build gera algo semelhante a:
+
+```text
+dist/
+
+remoteEntry.js
+
+main.js
+
+vendors.js
+
+styles.css
+```
+
+No Module Federation, o arquivo mais importante é o **remoteEntry.js**.
+
+É ele que será consumido pelo Shell.
+
+Depois do Build, normalmente você não publica uma imagem Docker (embora isso seja possível). O mais comum é publicar os arquivos estáticos em algum servidor.
+
+Por exemplo:
+
+```text
+AWS S3
+
+login/
+
+remoteEntry.js
+
+main.js
+
+style.css
+```
+
+Ou:
+
+```text
+CloudFront
+
+login/
+
+finance/
+
+estoque/
+```
+
+Ou ainda:
+
+```text
+Nginx
+
+/var/www/login
+
+/var/www/finance
+```
+
+O GitHub Actions pode fazer isso automaticamente.
+
+Um pipeline simplificado seria:
+
+```yaml
+name: Deploy Login MFE
+
+on:
+  push:
+    branches:
+      - main
+
+jobs:
+  build:
+
+    runs-on: ubuntu-latest
+
+    steps:
+
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - run: npm ci
+
+      - run: npm run lint
+
+      - run: npm test
+
+      - run: npm run build
+
+      - uses: aws-actions/configure-aws-credentials@v4
+
+      - run: aws s3 sync dist s3://company-login-mfe
+```
+
+Após alguns segundos, os novos arquivos já estarão disponíveis.
+
+O Shell continua funcionando normalmente.
+
+Quando um usuário acessar o sistema, ele fará algo semelhante a:
+
+```javascript
+await import("login/App")
+```
+
+Esse import irá buscar automaticamente:
+
+```
+https://cdn.company.com/login/remoteEntry.js
+```
+
+Perceba que o Shell nunca precisou ser recompilado.
+
+É justamente isso que torna os Microfrontends tão interessantes.
+
+Agora imagine que outro desenvolvedor alterou apenas o Financeiro.
+
+Ele faz:
+
+```
+git push origin main
+```
+
+O pipeline do Financeiro roda sozinho.
+
+Enquanto isso:
+
+```
+Login
+```
+
+não sofre nenhum deploy.
+
+```
+Estoque
+```
+
+também não.
+
+```
+Clientes
+```
+
+também permanece igual.
+
+Cada equipe publica apenas seu módulo.
+
+Em empresas grandes isso acontece centenas de vezes por dia.
+
+---
+
+Quando a arquitetura utiliza Kubernetes, a situação muda um pouco.
+
+Cada Microfrontend pode ser servido por um Deployment próprio.
+
+```
+login-deployment
+
+finance-deployment
+
+estoque-deployment
+
+cliente-deployment
+```
+
+Cada um possui:
+
+* Deployment
+* Service
+* Ingress
+
+O GitHub Actions faz:
+
+```
+Build
+
+↓
+
+Docker Build
+
+↓
+
+Push para GHCR
+
+↓
+
+Atualiza Helm
+
+↓
+
+ArgoCD sincroniza
+```
+
+O fluxo completo fica parecido com:
+
+```text
+GitHub
+
+↓
+
+Actions
+
+↓
+
+Docker Build
+
+↓
+
+GitHub Container Registry
+
+↓
+
+Helm Chart
+
+↓
+
+GitOps
+
+↓
+
+ArgoCD
+
+↓
+
+Kubernetes
+
+↓
+
+Rolling Update
+```
+
+Nesse caso, cada Microfrontend possui seu próprio Pod.
+
+---
+
+Em empresas maiores, o pipeline costuma ser mais robusto.
+
+Depois do Pull Request, normalmente acontece:
+
+```
+Lint
+
+↓
+
+Type Checking
+
+↓
+
+Unit Tests
+
+↓
+
+Integration Tests
+
+↓
+
+SonarQube
+
+↓
+
+Dependency Scan
+
+↓
+
+SAST
+
+↓
+
+Build
+
+↓
+
+Artifact
+
+↓
+
+Docker
+
+↓
+
+Deploy DEV
+```
+
+Depois da aprovação:
+
+```
+Homologação
+
+↓
+
+Playwright
+
+↓
+
+Cypress
+
+↓
+
+Smoke Tests
+
+↓
+
+Deploy Produção
+```
+
+---
+
+Outro detalhe importante é o versionamento.
+
+Em vez de sobrescrever:
+
+```
+login/latest
+```
+
+muitas empresas publicam:
+
+```
+login
+
+1.0.0
+
+remoteEntry.js
+
+1.0.1
+
+remoteEntry.js
+
+1.1.0
+
+remoteEntry.js
+```
+
+ou
+
+```
+login
+
+2026.07.29.1
+
+remoteEntry.js
+```
+
+Assim, caso uma versão apresente problemas, basta o Shell apontar novamente para a versão anterior, sem necessidade de recompilar toda a aplicação.
+
+---
+
+Uma arquitetura completa ficaria aproximadamente assim:
+
+```text
+                GitHub
+                   │
+      ┌────────────┼────────────┐
+      │            │            │
+ Login Repo   Finance Repo  Estoque Repo
+      │            │            │
+ GitHub       GitHub       GitHub
+ Actions       Actions      Actions
+      │            │            │
+      ├────────────┼────────────┤
+                   │
+              Build MFE
+                   │
+      ┌────────────┼────────────┐
+      │            │            │
+   Tests      SonarQube     Security
+                   │
+             Docker/S3/CDN
+                   │
+         GitHub Container Registry
+          ou AWS S3 / CloudFront
+                   │
+             ArgoCD / Kubernetes
+                   │
+              Shell Application
+                   │
+                Browser
+```
+
+Esse modelo é amplamente adotado por empresas que utilizam **React + Module Federation**, **Angular Module Federation**, **Single-SPA** ou **Native Federation**. A principal vantagem é permitir que cada equipe tenha autonomia para desenvolver, testar, versionar e publicar seu Microfrontend de forma independente, reduzindo o acoplamento entre times e tornando o ciclo de entrega muito mais rápido. Como você já trabalha com GitHub Actions, Docker, Kubernetes e ArgoCD, essa arquitetura se integra naturalmente ao seu fluxo de CI/CD: cada repositório possui seu pipeline, publica seus próprios artefatos e realiza deploy independente, enquanto o Shell apenas consome as versões disponibilizadas pelos Microfrontends.
+
